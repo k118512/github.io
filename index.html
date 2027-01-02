@@ -610,7 +610,7 @@ function bindOpts(){
   document.getElementById('bMus').onclick=()=>{audioInit();musOn=!musOn;musicSync();syncOpts();bl()};
 }
 /* ---------- multiplayer: named room, turn replay ---------- */
-const my=()=>mp?mp.team:0,grn=(a,b)=>a+gr()*(b-a),VER='pw-50',PEER_PREFIX='pixelwizards-v1-';
+const my=()=>mp?mp.team:0,grn=(a,b)=>a+gr()*(b-a),VER='pw-52',PEER_PREFIX='pixelwizards-v1-';
 const $=id=>document.getElementById(id);
 let toastT=0;
 function mpStat(s){$('mpStat').textContent=s;const t=$('toast');if(!t)return;t.textContent=s;t.style.display=s?'block':'none';if(typeof clearTimeout==='function'){clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',9000)}}
@@ -967,6 +967,28 @@ function drawFields(){
   ctx.fillStyle='#e8f4ff88';for(const g of gusts)for(let i=0;i<40;i++){const y=(WATER-(t*3+i*17)%WATER);ctx.fillRect(g.x+Math.sin(t*.2+i)*22,y,5,1)}
   ctx.lineWidth=1.5;ctx.strokeStyle='#7ff0ffcc';ctx.fillStyle='#7ff0ff22';for(const d of domes){ctx.beginPath();ctx.arc(d.x,d.y,34,0,6.29);ctx.fill();ctx.stroke()}
 }
+/* phones: the world is drawn a little closer and the skill bar bigger */
+const isTouch=()=>!!(document.body&&document.body.classList&&document.body.classList.contains&&document.body.classList.contains('touch'));
+const zoom=()=>isTouch()?1.2:1;
+function barScale(){
+  if(!isTouch())return 1;
+  if(!(innerWidth>innerHeight))return 1.45;
+  const px=cv.getBoundingClientRect().width/VW;return px?Math.max(1,Math.min(1.45,(innerWidth-364)/(240*px))):1; /* stay clear of the pad buttons */
+}
+const barPt=()=>{const b=barScale();return{x:(msx-VW/2)/b+VW/2,y:(msy-(VH-4))/b+VH-4}};
+function barXform(){const b=barScale();ctx.translate(VW/2,VH-4);ctx.scale(b,b);ctx.translate(-VW/2,4-VH)}
+/* the chosen ten, shown under the open spellbook */
+const loadSlot=(mx,my)=>{const b=barScale(),x=(mx-VW/2)/b+120,y=(my-(VH-4))/b+VH-4,i=Math.floor(x/24);return y>=VH-31&&y<=VH-4&&i>=0&&i<10?i:-1};
+function drawLoadBar(){
+  ctx.save();barXform();
+  for(let i=0;i<10;i++){
+    const id=loadout[i],bx=VW/2-120+i*24;
+    if(id==null){rr(bx,VH-28,22,20,4,'#ef9f27');rr(bx+1,VH-27,20,18,3,'#120f24');continue}
+    rr(bx,VH-28,22,20,4,'#ffd34d');rr(bx+1.5,VH-26.5,19,17,3,'#162338');icon(id,bx+11,VH-18);
+    ctx.fillStyle='#ffffffcc';ctx.font='bold 6px monospace';ctx.textAlign='left';ctx.fillText((i+1)%10,bx+3,VH-21.5);
+  }
+  ctx.restore();
+}
 const RB={x:VW/2-40,y:VH-60,w:80,h:20};
 function rematch(){if(!mp)restart();else if(mp.host)restart();else{netSend('hello',{re:1});note('REMATCH REQUESTED')}}
 /* pixel-style mist: flat tones and stepped round puffs; the band itself is fully opaque */
@@ -1112,11 +1134,11 @@ const SKN=[['FIREBALL','Charge and release. Arcing fire.'],['BOMB','Bounces, big
 const BOOK=[0,1,2,3,4,5,6,7,8,9,10,11,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37];
 let loadout=(()=>{try{const a=JSON.parse(localStorage.getItem('pw-loadout'));if(Array.isArray(a)&&a.length===10&&a.every(x=>BOOK.includes(x))&&new Set(a).size===10)return a}catch(e){}return[0,1,2,3,4,5,6,7,8,9]})();
 let bookOpen=false,bookNote='',bookNoteT=0,bookPage=0;
-const PER=8,PAGES=Math.ceil(BOOK.length/PER),BUILD='BUILD 50';
+const PER=8,PAGES=Math.ceil(BOOK.length/PER),BUILD='BUILD 52';
 const pageSkills=()=>BOOK.slice(bookPage*PER,(bookPage+1)*PER);
 function turnPage(d){const n=(bookPage+d+PAGES)%PAGES;if(n!==bookPage){bookPage=n;sfx('ui')}}
-const BK={x:8,y:VH-34,w:26,h:24},BX=40,BY=18,BWD=400,BHT=234;
-const PV={x:BX+BWD/2-70,y:BY+194,w:44,h:18},NX={x:BX+BWD/2+26,y:BY+194,w:44,h:18};
+const BK={x:8,y:VH-34,w:26,h:24},BX=40,BY=2,BWD=400,BHT=228;
+const PV={x:BX+BWD/2-70,y:BY+188,w:44,h:18},NX={x:BX+BWD/2+26,y:BY+188,w:44,h:18};
 const inBox=(mx,my,b)=>mx>=b.x&&mx<=b.x+b.w&&my>=b.y&&my<=b.y+b.h;
 function saveLoadout(){try{localStorage.setItem('pw-loadout',JSON.stringify(loadout))}catch(e){}}
 function slots(){const c=worms&&worms.length?cur():null;if(c&&c.dragon)return[0];if(c&&c.snake)return[12];if(c&&c.knight)return[6];return loadout}
@@ -1131,6 +1153,12 @@ function bookClick(mx,my){
   if(mx>=BX+BWD-56&&mx<=BX+BWD-8&&my>=BY+6&&my<=BY+22){toggleBook();return}
   if(inBox(mx,my,PV))return turnPage(-1);
   if(inBox(mx,my,NX))return turnPage(1);
+  const slot=loadSlot(mx,my);
+  if(slot>=0){
+    if(loadout[slot]==null)return;
+    if(bookLocked()){bookMsg('LOCKED DURING A MATCH');return}
+    loadout[slot]=null;saveLoadout();sfx('ui');return;
+  }
   const pg=pageSkills();
   for(let k=0;k<pg.length;k++){
     const i=pg[k],c=bookCell(k);
@@ -1174,7 +1202,9 @@ function drawBookUI(){
   ctx.fillStyle='#b8b4d0';ctx.font='6px monospace';ctx.textAlign='right';ctx.fillText(BUILD+' - '+BOOK.length+' SKILLS',BX+BWD-64,BY+17);
   pageSkills().forEach((i,k)=>{if(mouseIn&&inBox(msx,msy,bookCell(k))){rr(BX+8,BY+BHT-19,BWD-16,13,3,'#000');ctx.fillStyle='#fff';ctx.font='7px monospace';ctx.textAlign='center';ctx.fillText(INFO[i],BX+BWD/2,BY+BHT-10);bookNoteT=0}});
   ctx.textAlign='center';ctx.font='7px monospace';ctx.fillStyle=bookNoteT>0?'#ffd34d':'#b8b4d0';
-  ctx.fillText(bookNoteT>0?bookNote:(lk?'LOCKED DURING A MATCH - VIEW ONLY':'CLICK A SKILL TO ADD OR DROP IT - KEEP EXACTLY 10 - B OR CLOSE TO SAVE'),BX+BWD/2,BY+BHT-10);
+  if(mouseIn){const h=loadSlot(msx,msy);if(h>=0&&loadout[h]!=null){rr(BX+8,BY+BHT-19,BWD-16,13,3,'#000');ctx.fillStyle='#fff';ctx.font='7px monospace';ctx.textAlign='center';ctx.fillText(SKN[loadout[h]][0]+' - '+INFO[loadout[h]],BX+BWD/2,BY+BHT-10);drawLoadBar();return}}
+  if(!(mouseIn&&pageSkills().some((i,k)=>inBox(msx,msy,bookCell(k)))))ctx.fillText(bookNoteT>0?bookNote:(lk?'LOCKED DURING A MATCH - VIEW ONLY':''),BX+BWD/2,BY+BHT-10);
+  drawLoadBar();
 }
 function bolt(q){
   q.left--;
@@ -1193,6 +1223,7 @@ function bolt(q){
 let camU=null;
 const EX=75,EY=65,edge=(m,size,E)=>m<E?-(.3+.7*Math.min(1,(E-m)/(E-12))):m>size-E?.3+.7*Math.min(1,(m-size+E)/(E-12)):0;
 function camStep(){
+  const vw=VW/zoom(),vh=VH/zoom(),bs=barScale();
   if(!worms||!worms.length)return;
   const fr=Math.min(6,fdt/16.67),w=cur(),mine=w.team===my();
   const marker=state==='aim'&&(isMark(sel));
@@ -1211,11 +1242,11 @@ function camStep(){
       if(driven){
         camT.x+=edge(msx,VW,EX)*7*fr;camT.y+=edge(msy,VH,EY)*5*fr;
       }else{
-        const mx=VW/2-60,my2=VH/2-50;
+        const mx=vw/2-60,my2=vh/2-50;
         if(tx<camT.x-mx)camT.x=tx+mx;else if(tx>camT.x+mx)camT.x=tx-mx;
         if(ty<camT.y-my2)camT.y=ty+my2;else if(ty>camT.y+my2)camT.y=ty-my2;
       }
-      camT.x=Math.max(VW/2,Math.min(W-VW/2,camT.x));camT.y=Math.max(VH/2,Math.min(H-VH/2,camT.y));
+      camT.x=Math.max(vw/2,Math.min(W-vw/2,camT.x));camT.y=Math.max(vh/2,Math.min(H-vh/2,camT.y));
       fx=camT.x;fy=camT.y;
     }else{
       /* aiming: the cursor at a screen edge pans the map; moving or switching units centres on the unit again */
@@ -1223,19 +1254,19 @@ function camStep(){
       if(state!=='aim'||!mine){camT=null}
       else if(!at||Math.abs(camU.x-w.x)>.01||Math.abs(camU.y-w.y)>.01){camT=null;camF={x:ux,y:uy};fx=ux;fy=uy}
       else if(mouseIn&&!bookOpen){
-        const overUI=(msy>=VH-30&&Math.abs(msx-VW/2)<slots().length*12+4)||(msx>=BK.x&&msx<=BK.x+BK.w&&msy>=BK.y&&msy<=BK.y+BK.h);
+        const overUI=(msy>=VH-4-27*bs&&Math.abs(msx-VW/2)<slots().length*12*bs+4)||(!isTouch()&&msx>=BK.x&&msx<=BK.x+BK.w&&msy>=BK.y&&msy<=BK.y+BK.h);
         const dx=overUI?0:edge(msx,VW,EX),dy=overUI?0:edge(msy,VH,EY);
-        if((dx||dy)&&!camT)camT={x:Math.max(VW/2,Math.min(W-VW/2,fx)),y:Math.max(VH/2,Math.min(H-VH/2,fy))};
-        if(camT){camT.x=Math.max(VW/2,Math.min(W-VW/2,camT.x+dx*7*fr));camT.y=Math.max(VH/2,Math.min(H-VH/2,camT.y+dy*5*fr))}
+        if((dx||dy)&&!camT)camT={x:Math.max(vw/2,Math.min(W-vw/2,fx)),y:Math.max(vh/2,Math.min(H-vh/2,fy))};
+        if(camT){camT.x=Math.max(vw/2,Math.min(W-vw/2,camT.x+dx*7*fr));camT.y=Math.max(vh/2,Math.min(H-vh/2,camT.y+dy*5*fr))}
       }
       if(camT){fx=camT.x;fy=camT.y}
       camU={i:order[turn],x:w.x,y:w.y};
     }
   }
-  const gx=Math.max(0,Math.min(W-VW,fx-VW/2)),gy=Math.max(0,Math.min(H-VH,fy-VH/2));
+  const gx=Math.max(0,Math.min(W-vw,fx-vw/2)),gy=Math.max(0,Math.min(H-vh,fy-vh/2));
   if(camSnap){camX=gx;camY=gy;camSnap=false}
   else{const k=1-Math.pow(.88,fr);camX+=(gx-camX)*k;camY+=(gy-camY)*k}
-  if(marker&&mine&&mouseActive&&mouseIn){tx=Math.max(4,Math.min(W-4,camX+msx));ty=Math.max(10,Math.min(WATER-4,camY+msy))}
+  if(marker&&mine&&mouseActive&&mouseIn){tx=Math.max(4,Math.min(W-4,camX+msx/zoom()));ty=Math.max(10,Math.min(WATER-4,camY+msy/zoom()))}
 }
 function note(s){nt=s;ntT=100;sfx('bad')}
 function pickSpell(n){
@@ -1427,7 +1458,7 @@ function update(){if(ntT>0)ntT--;
         
         if(keys.ArrowUp||keys.ArrowDown)mouseAim=false;
         if(mouseAim&&mouseIn&&!bookOpen&&sel!==2&&sel!==4&&sel!==7){
-          const ddx=camX+msx-w.x,ddy=w.y-(w.big?20:6)-(camY+msy);
+          const ddx=camX+msx/zoom()-w.x,ddy=w.y-(w.big?20:6)-(camY+msy/zoom());
           if(Math.abs(ddx)>3)w.dir=ddx>0?1:-1;
           w.angle=Math.max(-25,Math.min(85,Math.atan2(ddy,Math.abs(ddx))*180/Math.PI));
         }
@@ -1491,8 +1522,9 @@ function draw(){
   if(shake>0){ctx.translate(rnd(-shake,shake)|0,rnd(-shake,shake)|0);shake-=.5}
   const cx2=Math.round(camX*S),cy2=Math.round(camY*S),vx=cx2/S,vy=cy2/S;
   ctx.drawImage(bg,Math.min(Math.round(camX*.3*S),BW*S-VW*S),Math.min(Math.round(camY*.3*S),BH*S-VH*S),VW*S,VH*S,0,0,VW,VH);
+  const z=zoom(),sw=Math.round(VW/z*S),sh=Math.round(VH/z*S);ctx.scale(z,z);
   ctx.translate(-vx,-vy);
-  ctx.drawImage(tc,cx2,cy2,VW*S,VH*S,vx,vy,VW,VH);
+  ctx.drawImage(tc,cx2,cy2,sw,sh,vx,vy,sw/S,sh/S);
   ctx.globalAlpha=.88;ctx.fillStyle='#1a5fae';ctx.fillRect(-10,WATER,W+20,H);ctx.globalAlpha=1;
   ctx.fillStyle='#8cc4f2';
   for(let x=-4;x<W;x+=8)ctx.fillRect(x+(t>>2)%8,WATER+Math.round(Math.sin((x+t)*.1)*1.5),5,1.5);
@@ -1588,7 +1620,7 @@ function draw(){
   for(const q of storms){ctx.fillStyle='#fff';ctx.fillRect(41+q.x/W*98-1.5,7+q.y/H*25-1,3,2)}
   ctx.fillStyle='#4a86d099';for(const r of rains)ctx.fillRect(41+(r.x-RW/2)/W*98,7,RW/W*98,25);
   ctx.fillStyle='#eef2f7';for(const f of fogs){const l=Math.max(0,f.x-FW/2),r=Math.min(W,f.x+FW/2);ctx.fillRect(41+l/W*98-1,6,(r-l)/W*98+2,27)}
-  ctx.strokeStyle='#5a6a80';ctx.lineWidth=.6;ctx.strokeRect(41+camX/W*98,7+camY/H*25,98*VW/W,25*VH/H);
+  ctx.strokeStyle='#5a6a80';ctx.lineWidth=.6;ctx.strokeRect(41+camX/W*98,7+camY/H*25,98*VW/zoom()/W,25*VH/zoom()/H);
   for(const o of worms){if(o.alive&&o.off){ctx.fillStyle=o.team?'#ff6a5a':'#6ad0ff';const ex=o.off<0?4:VW-4,dr=o.off<0?1:-1;ctx.beginPath();ctx.moveTo(ex,VH/2-8);ctx.lineTo(ex+dr*10,VH/2);ctx.lineTo(ex,VH/2+8);ctx.closePath();ctx.fill();ctx.font='bold 7px monospace';ctx.textAlign=o.off<0?'left':'right';ctx.fillText('OFF MAP',ex+dr*13,VH/2+3)}}
   badge(20,20,'#3b5fd0',worms.filter(w=>w.team===0).reduce((s,w)=>s+w.hp,0));
   badge(VW-20,20,'#c93a4a',worms.filter(w=>w.team===1).reduce((s,w)=>s+w.hp,0));
@@ -1602,6 +1634,7 @@ function draw(){
   if(ntT>0){rr(VW/2-80,44,160,14,5,'#000b');ctx.fillStyle='#ffd34d';ctx.font='bold 8px monospace';ctx.textAlign='center';ctx.fillText(nt,VW/2,54)}
   if(state==='aim'&&cur().team===my()){
     const sl=slots(),c0=cds[my()],me=cur(),cdOf=id=>c0[CDKEY[id]]||0;
+    ctx.save();barXform();
     for(let i=0;i<sl.length;i++){
       const id=sl[i],bx=VW/2-sl.length*12+i*24;
       if(id==null){rr(bx,VH-28,22,20,4,'#0b1a2e88');continue}
@@ -1612,6 +1645,7 @@ function draw(){
     }
     if(isCharge(sel)&&power>0&&state==='aim'){rr(VW/2-63,VH-46,126,14,5,'#0b1a2ecc');
     ctx.fillStyle=power>75?'#e24b4a':power>40?'#ef9f27':'#7cc41c';ctx.fillRect(VW/2-60,VH-43,Math.round(120*power/100),8);}
+    ctx.restore();
   }
   drawBookUI();
 }
@@ -1632,7 +1666,7 @@ addEventListener('pointerdown',audioInit);
 cv.addEventListener('mousedown',e=>{if(state!=='over'||bookOpen)return;const r=cv.getBoundingClientRect();if(inBox((e.clientX-r.left)/r.width*VW,(e.clientY-r.top)/r.height*VH,RB))rematch()});
 cv.addEventListener('mousemove',e=>{
   const r=cv.getBoundingClientRect();msx=(e.clientX-r.left)/r.width*VW;msy=(e.clientY-r.top)/r.height*VH;mouseIn=true;if(state==='aim'&&cur().team===my())mouseAim=true;
-  if(state==='aim'&&(isMark(sel))&&cur().team===my()){mouseActive=true;tx=Math.max(4,Math.min(W-4,camX+msx));ty=Math.max(10,Math.min(WATER-4,camY+msy))}
+  if(state==='aim'&&(isMark(sel))&&cur().team===my()){mouseActive=true;tx=Math.max(4,Math.min(W-4,camX+msx/zoom()));ty=Math.max(10,Math.min(WATER-4,camY+msy/zoom()))}
 });
 cv.addEventListener('contextmenu',e=>{ /* right-click a unit of yours to control it */
   e.preventDefault();if(!canSwitch())return;const r=cv.getBoundingClientRect(),mx=camX+(e.clientX-r.left)/r.width*VW,my_=camY+(e.clientY-r.top)/r.height*VH;
@@ -1647,10 +1681,10 @@ cv.addEventListener('mousedown',e=>{if(e.button)return;
   if(bookOpen){bookClick(msx,msy);return}
   if(msx>=BK.x&&msx<=BK.x+BK.w&&msy>=BK.y&&msy<=BK.y+BK.h){toggleBook();return}
   if(state!=='aim'||cur().team!==my())return;
-  const sl=slots(),bx=msx-(VW/2-sl.length*12),bi=Math.floor(bx/24);
-  if(msy>=VH-28&&msy<=VH-8&&bi>=0&&bi<sl.length&&bx-bi*24<22){if(!power&&sl[bi]!=null)pickSpell(sl[bi]);return}
+  const sl=slots(),bp=barPt(),bx=bp.x-(VW/2-sl.length*12),bi=Math.floor(bx/24);
+  if(bp.y>=VH-28&&bp.y<=VH-8&&bi>=0&&bi<sl.length&&bx-bi*24<22){if(!power&&sl[bi]!=null)pickSpell(sl[bi]);return}
   mouseAim=true;
-  if(isMark(sel)){mouseActive=true;tx=Math.max(4,Math.min(W-4,camX+msx));ty=Math.max(10,Math.min(WATER-4,camY+msy));cast(sel,tx,ty);return}
+  if(isMark(sel)){mouseActive=true;tx=Math.max(4,Math.min(W-4,camX+msx/zoom()));ty=Math.max(10,Math.min(WATER-4,camY+msy/zoom()));cast(sel,tx,ty);return}
   if(!isCharge(sel)){cast(sel,tx,ty);return}
   mouseDown=true;
 });
@@ -1675,7 +1709,7 @@ const touchPos=t=>{const r=cv.getBoundingClientRect();msx=(t.clientX-r.left)/r.w
 function touchAim(){
   if(state!=='aim'||cur().team!==my())return;
   mouseAim=true;
-  if(isMark(sel)){mouseActive=true;tx=Math.max(4,Math.min(W-4,camX+msx));ty=Math.max(10,Math.min(WATER-4,camY+msy))}
+  if(isMark(sel)){mouseActive=true;tx=Math.max(4,Math.min(W-4,camX+msx/zoom()));ty=Math.max(10,Math.min(WATER-4,camY+msy/zoom()))}
 }
 cv.addEventListener('touchstart',e=>{
   e.preventDefault();touchOn();audioInit();started=true;
@@ -1685,9 +1719,9 @@ cv.addEventListener('touchstart',e=>{
   if(state==='over'){if(inBox(msx,msy,RB))rematch();return}
   
   if(state!=='aim'||cur().team!==my())return;
-  const sl=slots(),bx=msx-(VW/2-sl.length*12),bi=Math.floor(bx/24);
-  if(msy>=VH-32&&msy<=VH-4&&bi>=0&&bi<sl.length){if(!power&&sl[bi]!=null)pickSpell(sl[bi]);return}
-  const own=canSwitch()&&mates().find(j=>worms[j]!==cur()&&Math.hypot(worms[j].x-camX-msx,worms[j].y-6-camY-msy)<12);
+  const sl=slots(),bp=barPt(),bx=bp.x-(VW/2-sl.length*12),bi=Math.floor(bx/24);
+  if(bp.y>=VH-32&&bp.y<=VH-4&&bi>=0&&bi<sl.length){if(!power&&sl[bi]!=null)pickSpell(sl[bi]);return}
+  const own=canSwitch()&&mates().find(j=>worms[j]!==cur()&&Math.hypot((worms[j].x-camX)*zoom()-msx,(worms[j].y-6-camY)*zoom()-msy)<14);
   if(own!==false&&own!==undefined){pickUnit(own);return}
   mouseIn=true;touchAim();
 },{passive:false});
